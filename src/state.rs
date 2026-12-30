@@ -328,8 +328,9 @@ impl Core {
 
     /// Recalcule la recommandation et les analyses à partir des mesures.
     pub fn refresh(&mut self) {
+        // tirages à graine fixe : mêmes mesures, mêmes chiffres affichés d'un lancement à l'autre
         let s = &self.store.settings;
-        self.rec = recommend(&self.store.blocks, s.weights(), s.range(), &mut self.rng);
+        self.rec = recommend(&self.store.blocks, s.weights(), s.range(), &mut Rng::new(self.store.blocks.len() as u64 + 1));
         self.bias = bias_fit(&self.store.blocks);
         self.time_model = time_model(&self.store.blocks);
         self.scores = composite(&self.store.blocks, s.weights());

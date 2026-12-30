@@ -8,6 +8,12 @@
 - Dashboard with indicators and session-over-session progress.
 - Session presets, game list with detail view, crosshair and settings pages.
 - Target game list showing each game's status, sensitivity and field of view.
+- Command palette (Ctrl+K) for pages, actions, target game, theme and language.
+- Charts answer the mouse: sensitivity, expected performance and measured blocks on hover.
+- Short entrance animations, off when Windows animation effects are disabled.
+- Session timeline and duration on the new test page; crosshair zoom, backgrounds and ready-made models.
+- Copy buttons for the recommended value and the other-game conversions.
+- The likely range and confidence no longer change between launches on the same data.
 - Keyboard shortcuts, notifications, confirmation dialogs, remembered window position, single instance.
 
 ## 1.0.0

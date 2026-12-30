@@ -2,9 +2,11 @@
 
 use super::theme::*;
 use super::SensView;
-use crate::i18n::tr;
-use gpui_kit::component::button::Button;
+use crate::i18n::{tr, trf};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::DialogButtonProps;
+use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{h_flex, v_flex, Sizable, WindowExt};
 use gpui_kit::*;
 
@@ -54,6 +56,18 @@ pub(crate) fn row(cells: Vec<(String, f32, bool)>) -> Div {
             }
         },
     ))
+}
+
+/// Met `text` dans le presse-papiers et le confirme.
+pub(crate) fn copy(text: String, window: &mut Window, cx: &mut App) {
+    let note = trf("Copié : {0}", std::slice::from_ref(&text));
+    cx.write_to_clipboard(ClipboardItem::new_string(text));
+    window.push_notification(Notification::success(note), cx);
+}
+
+/// Petit bouton qui copie une valeur.
+pub(crate) fn copy_button(id: impl Into<ElementId>, text: String) -> Button {
+    Button::new(id).icon(IconName::Copy).xsmall().ghost().on_click(move |_, window, cx| copy(text.clone(), window, cx))
 }
 
 pub(crate) fn pct(v: Option<f64>) -> String {

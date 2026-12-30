@@ -4,6 +4,7 @@ use crate::i18n::{tr, tr_dyn, trf};
 use crate::optimizer::{Block, Rec};
 use crate::state::GAMES;
 use crate::ui::charts::*;
+use crate::ui::motion;
 use crate::ui::theme::*;
 use crate::ui::widgets::*;
 use crate::ui::SensView;
@@ -23,7 +24,12 @@ impl SensView {
         out.push(
             card()
                 .child(caption(tr("Performance selon la sensibilité")))
-                .child(canvas(|b, _, _| b, move |_, b, window, cx| paint_chart(b, &data, current, window, cx)).w_full().h(px(280.)))
+                .child(motion::progress("perf-curve", 800, move |t| {
+                    let data = data.clone();
+                    canvas(|b, _, _| b, move |_, b, window, cx| paint_chart(b, &data, current, t, window, cx))
+                        .w_full()
+                        .h(px(280.))
+                }))
                 .child(muted(
                     tr("Courbe : performance estimée (1.0 = votre moyenne). Bande : incertitude à 80 %. Points : blocs mesurés. Trait pointillé : votre sensibilité actuelle."),
                 ))
@@ -69,13 +75,18 @@ impl SensView {
             .text_sm()
             .text_color(c(pal().muted)),
         );
-        for (name, yaw) in GAMES {
+        for (i, (name, yaw)) in GAMES.iter().copied().enumerate() {
             let f = |cm: f64| 360.0 * 2.54 / (cm * s.dpi * yaw);
-            conv = conv.child(row(vec![
-                (tr_dyn(name), 290., false),
-                (format!("{:.3}", f(rec.cm)), 120., true),
-                (trf("{0} à {1}", &[format!("{:.3}", f(rec.hi)), format!("{:.3}", f(rec.lo))]), 200., false),
-            ]));
+            conv = conv.child(
+                row(vec![
+                    (tr_dyn(name), 290., false),
+                    (format!("{:.3}", f(rec.cm)), 120., true),
+                    (trf("{0} à {1}", &[format!("{:.3}", f(rec.hi)), format!("{:.3}", f(rec.lo))]), 200., false),
+                ])
+                .items_center()
+                .hover(|s| s.bg(c(pal().hover)))
+                .child(copy_button(("copy-conv", i), format!("{:.3}", f(rec.cm)))),
+            );
         }
         out.push(conv.into_any_element());
 
@@ -113,16 +124,19 @@ impl SensView {
                     core.scores.get(i).copied().flatten().map_or("-".to_string(), |x| format!("{x:.2}")),
                 ];
                 blocks = blocks.child(
-                    row(cells.into_iter().zip(widths).map(|(t, w)| (t, w, false)).collect()).items_center().child(
-                        act(("del", i), tr("Supprimer"), cx, move |v| {
-                            if i < v.core.store.blocks.len() {
-                                v.core.store.blocks.remove(i);
-                                v.core.changed();
-                            }
-                        })
-                        .xsmall()
-                        .ghost(),
-                    ),
+                    row(cells.into_iter().zip(widths).map(|(t, w)| (t, w, false)).collect())
+                        .items_center()
+                        .hover(|s| s.bg(c(pal().hover)))
+                        .child(
+                            act(("del", i), tr("Supprimer"), cx, move |v| {
+                                if i < v.core.store.blocks.len() {
+                                    v.core.store.blocks.remove(i);
+                                    v.core.changed();
+                                }
+                            })
+                            .xsmall()
+                            .ghost(),
+                        ),
                 );
             }
         }

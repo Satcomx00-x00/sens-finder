@@ -25,7 +25,7 @@ Each release ships a `SHA256SUMS.txt` to check your download.
 
 ## Shortcuts
 
-`Ctrl+1`…`Ctrl+7` pages · `Ctrl+N` new session · `Ctrl+B` collapse menu · `Ctrl+,` settings · `F5` rescan games
+`Ctrl+K` command palette · `Ctrl+1`…`Ctrl+7` pages · `Ctrl+N` new session · `Ctrl+B` collapse menu · `Ctrl+,` settings · `F5` rescan games
 
 ## Quick start
 

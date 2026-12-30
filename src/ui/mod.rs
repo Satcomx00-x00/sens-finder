@@ -2,7 +2,9 @@
 //! raccourcis clavier et notifications.
 
 mod charts;
+mod motion;
 mod pages;
+mod palette;
 mod theme;
 mod widgets;
 
@@ -10,12 +12,14 @@ use crate::i18n::{self, tr, trf};
 use crate::state::{Core, Settings};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::command::CommandState;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::searchable_list::SearchableListItem;
 use gpui_kit::component::select::{Select, SelectEvent, SelectState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{h_flex, v_flex, Disableable, Icon, IndexPath, Sizable, TitleBar, WindowExt};
 use gpui_kit::*;
 use std::time::Duration;
@@ -44,7 +48,8 @@ actions!(
         ThemeSystem,
         ThemeLight,
         ThemeDark,
-        OpenSource
+        OpenSource,
+        TogglePalette
     ]
 );
 
@@ -135,6 +140,10 @@ pub(crate) struct SensView {
     pub target_select: Entity<SelectState<Vec<GameChoice>>>,
     pub language_select: Choices,
     focus: FocusHandle,
+    /// Présente quand la palette de commandes est ouverte.
+    palette: Option<Entity<CommandState>>,
+    /// Fond de l'aperçu du viseur.
+    pub preview_bg: usize,
     /// Contenu actuel de la liste des jeux, pour la mettre à jour quand une valeur change.
     choices_shown: String,
     _subs: Vec<Subscription>,
@@ -260,6 +269,8 @@ impl SensView {
             target_select,
             language_select,
             focus,
+            palette: None,
+            preview_bg: 0,
             choices_shown: shown,
             _subs: subs,
         }
@@ -353,7 +364,9 @@ impl SensView {
                         .menu(tr("Rescanner ce PC"), Box::new(Rescan))
                 }))
                 .child(menu("menu-view", tr("Affichage"), |m| {
-                    m.menu(tr("Tableau de bord"), Box::new(Page1))
+                    m.menu(tr("Rechercher une commande"), Box::new(TogglePalette))
+                        .separator()
+                        .menu(tr("Tableau de bord"), Box::new(Page1))
                         .menu(tr("Nouveau test"), Box::new(Page2))
                         .menu(tr("Analyse"), Box::new(Page3))
                         .menu(tr("Mes jeux"), Box::new(Page4))
@@ -420,6 +433,27 @@ impl SensView {
                     .on_click(cx.listener(|this, _, window, cx| this.rescan(window, cx))),
             )
             .child(div().flex_1())
+            .child(
+                h_flex()
+                    .id("search")
+                    .w(px(260.))
+                    .h(px(26.))
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(c(pal().border))
+                    .bg(c(pal().surface))
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(c(pal().accent)))
+                    .child(Icon::new(IconName::Search).size(px(13.)).text_color(c(pal().muted)))
+                    .child(muted(tr("Rechercher une commande")))
+                    .child(div().flex_1())
+                    .child(muted("Ctrl+K"))
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.toggle_palette(window, cx))),
+            )
+            .child(div().flex_1())
             .child(muted(tr("Jeu cible")))
             .child(div().w(px(240.)).child(
                 Select::new(&self.target_select).small().menu_width(px(360.)).menu_max_h(px(600.)).variable_item_height(true),
@@ -460,7 +494,9 @@ impl SensView {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.go(p, cx)))
                 .child(div().w(px(3.)).h(px(16.)).rounded(px(2.)).bg(if active { c(pal().accent) } else { transparent_black() }))
                 .child(Icon::new(p.icon()).size(px(15.)).text_color(c(if active { pal().accent } else { pal().muted })));
-            if !collapsed {
+            if collapsed {
+                row = row.tooltip(move |window, cx| Tooltip::new(p.title()).build(window, cx));
+            } else {
                 row = row.child(div().child(p.title()));
             }
             row
@@ -567,56 +603,61 @@ impl Render for SensView {
                 $root $(.on_action(cx.listener(|this, _: &$action, _, cx| this.go($page, cx))))*
             };
         }
-        let root = v_flex().key_context(CONTEXT).track_focus(&self.focus).size_full();
+        let root = v_flex().key_context(CONTEXT).track_focus(&self.focus).size_full().relative();
         let root = goto!(root, Page1 => Page::Dashboard, Page2 => Page::Test, Page3 => Page::Analysis,
             Page4 => Page::Games, Page5 => Page::Crosshair, Page6 => Page::History, Page7 => Page::Settings);
-        root.on_action(cx.listener(|this, _: &NewSession, _, cx| {
-            this.core.start_session();
-            cx.notify();
-        }))
-        .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
-        .on_action(cx.listener(|this, _: &Rescan, window, cx| this.rescan(window, cx)))
-        .on_action(cx.listener(|this, _: &MeasureTurn, _, cx| this.measure_turn(cx)))
-        .on_action(cx.listener(|this, _: &MeasureDpi, _, cx| {
-            this.core.start_calib();
-            cx.notify();
-        }))
-        .on_action(cx.listener(|this, _: &ExportData, _, cx| {
-            this.core.export_data();
-            cx.notify();
-        }))
-        .on_action(cx.listener(|this, _: &ImportData, window, cx| this.ask_import(window, cx)))
-        .on_action(cx.listener(|this, _: &ExportReport, _, cx| {
-            this.core.export_report();
-            cx.notify();
-        }))
-        .on_action(cx.listener(|_, _: &Quit, _, cx| cx.quit()))
-        .on_action(cx.listener(|this, _: &ThemeSystem, window, cx| this.set_theme(0, window, cx)))
-        .on_action(cx.listener(|this, _: &ThemeLight, window, cx| this.set_theme(1, window, cx)))
-        .on_action(cx.listener(|this, _: &ThemeDark, window, cx| this.set_theme(2, window, cx)))
-        .on_action(cx.listener(|_, _: &OpenSource, _, cx| cx.open_url(env!("CARGO_PKG_REPOSITORY"))))
-        .bg(c(pal().bg))
-        .text_color(c(pal().text))
-        .font_family("Segoe UI")
-        .text_size(px(13.))
-        .child(self.title_bar())
-        .child(self.toolbar(cx))
-        .child(
-            h_flex().flex_1().min_h(px(0.)).w_full().items_start().child(self.nav(cx)).child(
-                div().flex_1().h_full().min_w(px(0.)).overflow_hidden().child(
-                    v_flex().id(("page", self.page as usize)).size_full().overflow_y_scrollbar().child(
-                        v_flex()
-                            .w_full()
-                            .max_w(px(1100.))
-                            .p_4()
-                            .gap_3()
-                            .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child(self.page.title()))
-                            .children(content),
+        let page = self.page as usize;
+        let content = content.into_iter().enumerate().map(|(i, block)| motion::enter(format!("block-{page}-{i}"), i, block));
+        let layer = self.palette_layer(cx);
+        root.on_action(cx.listener(|this, _: &TogglePalette, window, cx| this.toggle_palette(window, cx)))
+            .on_action(cx.listener(|this, _: &NewSession, _, cx| {
+                this.core.start_session();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
+            .on_action(cx.listener(|this, _: &Rescan, window, cx| this.rescan(window, cx)))
+            .on_action(cx.listener(|this, _: &MeasureTurn, _, cx| this.measure_turn(cx)))
+            .on_action(cx.listener(|this, _: &MeasureDpi, _, cx| {
+                this.core.start_calib();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &ExportData, _, cx| {
+                this.core.export_data();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &ImportData, window, cx| this.ask_import(window, cx)))
+            .on_action(cx.listener(|this, _: &ExportReport, _, cx| {
+                this.core.export_report();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|_, _: &Quit, _, cx| cx.quit()))
+            .on_action(cx.listener(|this, _: &ThemeSystem, window, cx| this.set_theme(0, window, cx)))
+            .on_action(cx.listener(|this, _: &ThemeLight, window, cx| this.set_theme(1, window, cx)))
+            .on_action(cx.listener(|this, _: &ThemeDark, window, cx| this.set_theme(2, window, cx)))
+            .on_action(cx.listener(|_, _: &OpenSource, _, cx| cx.open_url(env!("CARGO_PKG_REPOSITORY"))))
+            .bg(c(pal().bg))
+            .text_color(c(pal().text))
+            .font_family("Segoe UI")
+            .text_size(px(13.))
+            .child(self.title_bar())
+            .child(self.toolbar(cx))
+            .child(
+                h_flex().flex_1().min_h(px(0.)).w_full().items_start().child(self.nav(cx)).child(
+                    div().flex_1().h_full().min_w(px(0.)).overflow_hidden().child(
+                        v_flex().id(("page", self.page as usize)).size_full().overflow_y_scrollbar().child(
+                            v_flex()
+                                .w_full()
+                                .max_w(px(1100.))
+                                .p_4()
+                                .gap_3()
+                                .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child(self.page.title()))
+                                .children(content),
+                        ),
                     ),
                 ),
-            ),
-        )
-        .child(self.status_bar())
+            )
+            .child(self.status_bar())
+            .children(layer)
     }
 }
 
@@ -664,6 +705,7 @@ pub fn run() {
     application().with_assets(assets::AllAssets).run(|cx| {
         init(cx);
         cx.bind_keys([
+            KeyBinding::new("ctrl-k", TogglePalette, None),
             KeyBinding::new("ctrl-1", Page1, None),
             KeyBinding::new("ctrl-2", Page2, None),
             KeyBinding::new("ctrl-3", Page3, None),
@@ -701,7 +743,13 @@ pub fn run() {
         };
         open_window(options, cx, |window, cx| {
             window.set_window_title("Sens Finder");
-            cx.new(|cx| SensView::new(window, cx))
+            cx.new(|cx| {
+                let mut view = SensView::new(window, cx);
+                if std::env::var_os("SENSFINDER_PALETTE").is_some() {
+                    view.toggle_palette(window, cx);
+                }
+                view
+            })
         })
         .detach_and_log_err(cx);
     });

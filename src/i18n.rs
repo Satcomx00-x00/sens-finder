@@ -91,6 +91,7 @@ mod tests {
         let sources = [
             include_str!("ui/mod.rs"),
             include_str!("ui/charts.rs"),
+            include_str!("ui/palette.rs"),
             include_str!("ui/widgets.rs"),
             include_str!("ui/pages/mod.rs"),
             include_str!("ui/pages/analysis.rs"),
