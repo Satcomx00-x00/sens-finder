@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.1.0 - 2026-12-30
 
 - Conventional desktop interface: menu bar, toolbar, compact navigation, status bar and seven pages.
 - Light and dark themes that can follow Windows.
