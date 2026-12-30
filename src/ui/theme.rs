@@ -1,100 +1,133 @@
-//! Couleurs, thèmes et leur report sur les composants.
+//! Couleurs (clair et sombre), typographie et report sur les composants.
 
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::*;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Couleurs d'un thème.
 pub(crate) struct Palette {
-    pub name: &'static str,
+    /// Fond de la fenêtre.
+    pub bg: u32,
+    /// Barres : titre, outils, navigation, état.
+    pub chrome: u32,
+    /// Panneaux et champs.
+    pub surface: u32,
+    /// Fonds en retrait : en-têtes de tableau, pistes, aperçus de tracés.
+    pub sunken: u32,
+    pub hover: u32,
+    pub border: u32,
+    pub text: u32,
+    pub muted: u32,
     pub accent: u32,
     pub primary: u32,
     pub primary_hover: u32,
-    pub bg: u32,
-    pub panel: u32,
-    pub card: u32,
-    pub raised: u32,
-    pub border: u32,
+    pub good: u32,
+    pub warn: u32,
+    pub bad: u32,
+    /// Blocs mesurés sur les graphiques.
+    pub point: u32,
+    /// Courbe « premier mouvement », distincte des corrections.
+    pub ballistic: u32,
 }
 
-macro_rules! palette {
-    ($n:literal, $a:literal, $p:literal, $ph:literal, $bg:literal, $panel:literal, $card:literal, $raised:literal, $b:literal) => {
-        Palette {
-            name: $n,
-            accent: $a,
-            primary: $p,
-            primary_hover: $ph,
-            bg: $bg,
-            panel: $panel,
-            card: $card,
-            raised: $raised,
-            border: $b,
-        }
-    };
-}
+const LIGHT: Palette = Palette {
+    bg: 0xF3F3F3,
+    chrome: 0xEBEBEB,
+    surface: 0xFFFFFF,
+    sunken: 0xF6F6F6,
+    hover: 0xE2E2E2,
+    border: 0xD6D6D6,
+    text: 0x1B1B1B,
+    muted: 0x5F5F5F,
+    accent: 0x0A66C2,
+    primary: 0x0A66C2,
+    primary_hover: 0x095AAB,
+    good: 0x0F7B3F,
+    warn: 0x8A5A00,
+    bad: 0xB3261E,
+    point: 0xD9620B,
+    ballistic: 0x0A66C2,
+};
 
-pub(crate) const PALETTES: [Palette; 4] = [
-    palette!("Nuit", 0x6EAAFF, 0x2E68C4, 0x3A78D6, 0x0C0F16, 0x10141D, 0x161B26, 0x1E2432, 0x262E3F),
-    palette!("Aurore", 0x5EE6C5, 0x1C8C75, 0x23A58A, 0x0A1110, 0x0E1716, 0x131F1D, 0x1A2A27, 0x233A35),
-    palette!("Braise", 0xFF9A62, 0xC4562A, 0xD96635, 0x120E0C, 0x181210, 0x201815, 0x2B201C, 0x3D2C26),
-    palette!("Orchidée", 0xC79BFF, 0x7446C4, 0x8656DA, 0x0F0D16, 0x14121D, 0x1B1827, 0x252135, 0x332E4A),
-];
+const DARK: Palette = Palette {
+    bg: 0x1F1F1F,
+    chrome: 0x181818,
+    surface: 0x282828,
+    sunken: 0x222222,
+    hover: 0x333333,
+    border: 0x3A3A3A,
+    text: 0xF0F0F0,
+    muted: 0xA6A6A6,
+    accent: 0x4DA3F0,
+    primary: 0x1A6FC4,
+    primary_hover: 0x2380DC,
+    good: 0x5CCB86,
+    warn: 0xF0B45A,
+    bad: 0xF28B82,
+    point: 0xF59A4A,
+    ballistic: 0x4DA3F0,
+};
 
-static THEME: AtomicUsize = AtomicUsize::new(0);
+static IS_DARK: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn pal() -> &'static Palette {
-    &PALETTES[THEME.load(Ordering::Relaxed) % PALETTES.len()]
+    if IS_DARK.load(Ordering::Relaxed) {
+        &DARK
+    } else {
+        &LIGHT
+    }
 }
 
-/// Courbe « premier mouvement », distincte des corrections quel que soit le thème.
-pub(crate) const BALLISTIC: u32 = 0x58B7FF;
-pub(crate) const MUTED: u32 = 0x8B95AB;
-pub(crate) const TEXT: u32 = 0xE3E8F2;
-pub(crate) const GOOD: u32 = 0x5CDC82;
-pub(crate) const WARN: u32 = 0xFFD166;
-pub(crate) const BAD: u32 = 0xFF826E;
-pub(crate) const ORANGE: u32 = 0xFFAA5A;
-pub(crate) const WHITE: u32 = 0xFFFFFF;
+/// Choix proposés ; l'indice est la valeur enregistrée.
+pub(crate) const THEMES: [&str; 3] = ["Comme Windows", "Clair", "Sombre"];
+
+/// Police à chiffres réguliers (livrée avec Windows), pour les valeurs mesurées.
+pub(crate) const NUMERIC: &str = "Bahnschrift";
 
 pub(crate) fn c(hex: u32) -> Hsla {
     rgb(hex).into()
 }
 
-/// Choisit le thème et reporte ses couleurs sur les composants de GPUI Kit.
-pub(crate) fn apply_theme(index: usize, cx: &mut App) {
-    THEME.store(index, Ordering::Relaxed);
-    Theme::change(ThemeMode::Dark, None, cx);
+/// Applique le thème choisi (`choice` suit `THEMES`) et reporte ses couleurs sur les composants.
+pub(crate) fn apply_theme(choice: usize, window: &Window, cx: &mut App) {
+    let dark = match choice {
+        1 => false,
+        2 => true,
+        _ => matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark),
+    };
+    IS_DARK.store(dark, Ordering::Relaxed);
+    Theme::change(if dark { ThemeMode::Dark } else { ThemeMode::Light }, None, cx);
     // `update` propage les couleurs modifiées aux jetons que lisent les composants
     Theme::update(cx, |theme| {
         let p = pal();
-        theme.background = c(p.bg);
-        theme.foreground = c(TEXT);
-        theme.muted_foreground = c(MUTED);
+        theme.font_family = "Segoe UI".into();
+        theme.font_size = px(13.);
+        theme.radius = px(4.);
+        theme.radius_lg = px(6.);
+        theme.shadow = false;
+        theme.background = c(p.surface);
+        theme.foreground = c(p.text);
+        theme.muted = c(p.sunken);
+        theme.muted_foreground = c(p.muted);
         theme.border = c(p.border);
         theme.input = c(p.border);
         theme.ring = c(p.accent);
-        theme.popover = c(p.card);
-        theme.popover_foreground = c(TEXT);
-        theme.secondary = c(p.raised);
-        theme.accent = c(p.raised);
-        theme.accent_foreground = c(TEXT);
+        theme.popover = c(p.surface);
+        theme.popover_foreground = c(p.text);
+        theme.secondary = c(p.surface);
+        theme.secondary_hover = c(p.hover);
+        theme.accent = c(p.hover);
+        theme.accent_foreground = c(p.text);
         theme.primary = c(p.primary);
         theme.primary_hover = c(p.primary_hover);
         theme.primary_active = c(p.primary);
-        theme.primary_foreground = c(WHITE);
+        theme.primary_foreground = c(0xFFFFFF);
         theme.button_primary = c(p.primary);
         theme.button_primary_hover = c(p.primary_hover);
         theme.button_primary_active = c(p.primary);
-        theme.button_primary_foreground = c(WHITE);
+        theme.button_primary_foreground = c(0xFFFFFF);
         theme.slider_bar = c(p.accent);
-        theme.slider_thumb = c(WHITE);
-        theme.switch = c(p.border);
-        theme.sidebar = c(p.panel);
-        theme.sidebar_foreground = c(TEXT);
-        theme.sidebar_border = c(p.border);
-        theme.sidebar_accent = c(p.raised);
-        theme.sidebar_accent_foreground = c(TEXT);
-        theme.title_bar = c(p.panel);
+        theme.slider_thumb = c(0xFFFFFF);
+        theme.title_bar = c(p.chrome);
         theme.title_bar_border = c(p.border);
     });
 }

@@ -67,7 +67,7 @@ impl SensView {
                 (tr("Fourchette").into(), 200., false),
             ])
             .text_sm()
-            .text_color(c(MUTED)),
+            .text_color(c(pal().muted)),
         );
         for (name, yaw) in GAMES {
             let f = |cm: f64| 360.0 * 2.54 / (cm * s.dpi * yaw);
@@ -96,7 +96,9 @@ impl SensView {
                 tr("Score"),
             ];
             blocks = blocks.child(
-                row(head.iter().zip(widths).map(|(h, w)| (h.to_string(), w, false)).collect()).text_sm().text_color(c(MUTED)),
+                row(head.iter().zip(widths).map(|(h, w)| (h.to_string(), w, false)).collect())
+                    .text_sm()
+                    .text_color(c(pal().muted)),
             );
             for (i, b) in core.store.blocks.iter().enumerate().rev() {
                 let cells = vec![
@@ -147,7 +149,7 @@ impl SensView {
                         .gap_3()
                         .child(
                             div()
-                                .text_size(px(26.))
+                                .text_size(px(22.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(c(pal().accent))
                                 .child(format!("{:.1} cm", m.cm_star)),
@@ -160,7 +162,7 @@ impl SensView {
                 t = if (m.cm_star / rec.cm).ln().abs() < 1.15f64.ln() {
                     t.child(colored(
                         tr("Les trajectoires et le score désignent la même zone : la recommandation est solide."),
-                        GOOD,
+                        pal().good,
                     ))
                 } else {
                     t.child(muted(
@@ -179,10 +181,10 @@ impl SensView {
                         h_flex()
                             .gap_4()
                             .text_sm()
-                            .child(colored(tr("Premier mouvement"), BALLISTIC))
-                            .child(colored(tr("Corrections"), WARN))
-                            .child(colored("Total", WHITE))
-                            .child(colored(tr("(ms par cible, selon la sensibilité)"), MUTED)),
+                            .child(colored(tr("Premier mouvement"), pal().ballistic))
+                            .child(colored(tr("Corrections"), pal().warn))
+                            .child(colored("Total", pal().text))
+                            .child(colored(tr("(ms par cible, selon la sensibilité)"), pal().muted)),
                     );
             }
             None => {
@@ -212,7 +214,7 @@ impl SensView {
         ];
         let mut head = vec![(String::new(), 230., false)];
         head.extend(groups.iter().map(|(name, g)| (format!("{name} ({})", g.len()), 220., false)));
-        t = t.child(row(head).text_sm().text_color(c(MUTED)).mt_2());
+        t = t.child(row(head).text_sm().text_color(c(pal().muted)).mt_2());
         for (label, get, show) in metrics {
             let mut cells = vec![(label.to_string(), 230., false)];
             for (i, (_, g)) in groups.iter().enumerate() {

@@ -2,7 +2,9 @@
 
 ## 1.1.0 (unreleased)
 
-- New desktop interface: custom title bar, side navigation, status bar and seven pages.
+- Conventional desktop interface: menu bar, toolbar, compact navigation, status bar and seven pages.
+- Light and dark themes that can follow Windows.
+- Sensitivity ruler showing the recommendation, its likely range and every measured block.
 - Dashboard with indicators and session-over-session progress.
 - Session presets, game list with detail view, crosshair and settings pages.
 - Target game list showing each game's status, sensitivity and field of view.

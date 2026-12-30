@@ -20,7 +20,7 @@ Each release ships a `SHA256SUMS.txt` to check your download.
 - **Game import**: reads aim settings from installed games (Arma 3, Arma Reforger, DayZ, War Thunder, Battlefield 6,
   ROB RUN, CS2, Apex Legends, Valorant, Black Ops II).
 - **One-click apply** for ROB RUN, Arma 3 and CS2, with a backup and undo.
-- **Crosshair editor** with share codes, four themes, history, data export and import.
+- **Crosshair editor** with share codes, light and dark themes, history, data export and import.
 - **Languages**: English, 中文, हिन्दी, Español, العربية, Français.
 
 ## Shortcuts

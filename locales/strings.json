@@ -372,5 +372,19 @@
 "Rapide": ["Quick", "快速", "त्वरित", "Rápida", "سريعة"],
 "Standard": ["Standard", "标准", "मानक", "Estándar", "قياسية"],
 "Approfondie": ["Thorough", "深度", "गहन", "Completa", "معمّقة"],
-"Cette estimation sert de point de départ au modèle, qui la corrige ensuite avec vos scores réels : la recommandation du tableau de bord combine les deux.": ["This estimate is the model's starting point, then corrected with your actual scores: the dashboard recommendation combines both.", "该估计是模型的起点，再用你的实际成绩修正：仪表盘中的推荐值综合了两者。", "यह अनुमान मॉडल का आरंभ बिंदु है, जिसे आपके वास्तविक स्कोर से सुधारा जाता है: डैशबोर्ड की अनुशंसा दोनों को जोड़ती है।", "Esta estimación es el punto de partida del modelo, corregido después con tus puntuaciones: la recomendación del panel combina ambas.", "هذا التقدير نقطة انطلاق النموذج ثم يُصحَّح بنتائجك الفعلية: توصية لوحة المعلومات تجمع بينهما."]
+"Cette estimation sert de point de départ au modèle, qui la corrige ensuite avec vos scores réels : la recommandation du tableau de bord combine les deux.": ["This estimate is the model's starting point, then corrected with your actual scores: the dashboard recommendation combines both.", "该估计是模型的起点，再用你的实际成绩修正：仪表盘中的推荐值综合了两者。", "यह अनुमान मॉडल का आरंभ बिंदु है, जिसे आपके वास्तविक स्कोर से सुधारा जाता है: डैशबोर्ड की अनुशंसा दोनों को जोड़ती है।", "Esta estimación es el punto de partida del modelo, corregido después con tus puntuaciones: la recomendación del panel combina ambas.", "هذا التقدير نقطة انطلاق النموذج ثم يُصحَّح بنتائجك الفعلية: توصية لوحة المعلومات تجمع بينهما."],
+"Affichage": ["View", "视图", "दृश्य", "Ver", "عرض"],
+"Aide": ["Help", "帮助", "सहायता", "Ayuda", "مساعدة"],
+"Clair": ["Light", "浅色", "हल्का", "Claro", "فاتح"],
+"Comme Windows": ["Match Windows", "跟随 Windows", "Windows जैसा", "Como Windows", "مثل ويندوز"],
+"Date": ["Date", "日期", "तारीख", "Fecha", "التاريخ"],
+"Détail": ["Details", "详情", "विवरण", "Detalle", "التفاصيل"],
+"Exporter les données": ["Export data", "导出数据", "डेटा निर्यात करें", "Exportar datos", "تصدير البيانات"],
+"Fichier": ["File", "文件", "फ़ाइल", "Archivo", "ملف"],
+"Importer les données": ["Import data", "导入数据", "डेटा आयात करें", "Importar datos", "استيراد البيانات"],
+"Mesurer un tour (F7)": ["Measure a turn (F7)", "测量一圈（F7）", "एक चक्कर मापें (F7)", "Medir un giro (F7)", "قياس دورة (F7)"],
+"Quitter": ["Exit", "退出", "बाहर निकलें", "Salir", "خروج"],
+"Résumé": ["Summary", "摘要", "सारांश", "Resumen", "الملخص"],
+"Sombre": ["Dark", "深色", "गहरा", "Oscuro", "داكن"],
+"Type": ["Type", "类型", "प्रकार", "Tipo", "النوع"]
 }

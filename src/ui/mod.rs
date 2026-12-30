@@ -10,20 +10,43 @@ use crate::i18n::{self, tr, trf};
 use crate::state::{Core, Settings};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenu};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::searchable_list::SearchableListItem;
 use gpui_kit::component::select::{Select, SelectEvent, SelectState};
-use gpui_kit::component::sidebar::{Sidebar, SidebarMenu, SidebarMenuItem};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
-use gpui_kit::component::status_bar::StatusBar;
 use gpui_kit::component::{h_flex, v_flex, Disableable, Icon, IndexPath, Sizable, TitleBar, WindowExt};
 use gpui_kit::*;
 use std::time::Duration;
 use theme::*;
 use widgets::*;
 
-actions!(sensfinder, [Page1, Page2, Page3, Page4, Page5, Page6, Page7, NewSession, ToggleSidebar, Rescan]);
+actions!(
+    sensfinder,
+    [
+        Page1,
+        Page2,
+        Page3,
+        Page4,
+        Page5,
+        Page6,
+        Page7,
+        NewSession,
+        ToggleSidebar,
+        Rescan,
+        ExportData,
+        ImportData,
+        ExportReport,
+        Quit,
+        MeasureTurn,
+        MeasureDpi,
+        ThemeSystem,
+        ThemeLight,
+        ThemeDark,
+        OpenSource
+    ]
+);
 
 const CONTEXT: &str = "SensFinder";
 
@@ -51,18 +74,6 @@ impl Page {
             Page::Crosshair => tr("Viseur"),
             Page::History => tr("Historique"),
             Page::Settings => tr("Réglages"),
-        }
-    }
-
-    fn subtitle(self) -> &'static str {
-        match self {
-            Page::Dashboard => tr("Votre sensibilité, votre progression et la prochaine étape"),
-            Page::Test => tr("Préparez la session puis jouez à l'aveugle"),
-            Page::Analysis => tr("Ce que vos mesures disent de votre visée"),
-            Page::Games => tr("Réglages de visée lus sur ce PC"),
-            Page::Crosshair => tr("Composez votre viseur et partagez-le"),
-            Page::History => tr("Sessions jouées et réglages appliqués"),
-            Page::Settings => tr("Apparence, souris, données et raccourcis"),
         }
     }
 
@@ -102,7 +113,7 @@ impl SearchableListItem for GameChoice {
     fn render(&self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let mut row = v_flex().w_full().py_0p5().child(self.name.clone());
         if !self.detail.is_empty() {
-            row = row.child(div().text_xs().text_color(c(MUTED)).child(self.detail.clone()));
+            row = row.child(div().text_xs().text_color(c(pal().muted)).child(self.detail.clone()));
         }
         row
     }
@@ -161,7 +172,7 @@ impl SensView {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let core = Core::new();
         let s = core.store.settings.clone();
-        apply_theme(s.theme as usize, cx);
+        apply_theme(s.theme as usize, window, cx);
 
         let slider = |min: f32, max: f32, step: f32, value: f32, cx: &mut Context<Self>| {
             cx.new(|_| SliderState::new().min(min).max(max).step(step).default_value(value))
@@ -205,6 +216,11 @@ impl SensView {
                 this.refresh_choices(window, cx);
                 cx.notify();
             }
+        }));
+        // suit le passage clair / sombre de Windows
+        subs.push(cx.observe_window_appearance(window, |this, window, cx| {
+            apply_theme(this.core.store.settings.theme as usize, window, cx);
+            cx.notify();
         }));
         // retient la place de la fenêtre
         subs.push(cx.observe_window_bounds(window, |this, window, _| {
@@ -296,54 +312,177 @@ impl SensView {
         }
     }
 
-    fn title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let running = self.core.session.is_some();
+    pub(crate) fn set_theme(&mut self, choice: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.core.store.settings.theme = choice as u8;
+        self.core.save();
+        apply_theme(choice, window, cx);
+        cx.notify();
+    }
+
+    /// Barre de titre : icône et menus. `occlude` rend les menus cliquables dans la zone de déplacement.
+    fn title_bar(&self) -> impl IntoElement {
+        let focus = self.focus.clone();
+        let menu = |id: &'static str, label: &'static str, build: fn(PopupMenu) -> PopupMenu| {
+            let focus = focus.clone();
+            div().occlude().child(
+                Button::new(id)
+                    .label(label)
+                    .ghost()
+                    .small()
+                    .dropdown_menu(move |m, _, _| build(m.action_context(focus.clone()).min_w(px(230.)))),
+            )
+        };
         TitleBar::new().child(
             h_flex()
                 .w_full()
                 .items_center()
-                .gap_3()
-                .pr_2()
-                .child(Icon::new(IconName::Crosshair).size(px(16.)).text_color(c(pal().accent)))
-                .child(strong("Sens Finder").text_sm())
+                .gap_0p5()
+                .child(Icon::new(IconName::Crosshair).size(px(15.)).text_color(c(pal().accent)).mr_2())
+                .child(menu("menu-file", tr("Fichier"), |m| {
+                    m.menu(tr("Exporter les données"), Box::new(ExportData))
+                        .menu(tr("Importer les données"), Box::new(ImportData))
+                        .menu(tr("Exporter le rapport (.txt)"), Box::new(ExportReport))
+                        .separator()
+                        .menu(tr("Quitter"), Box::new(Quit))
+                }))
+                .child(menu("menu-session", tr("Session"), |m| {
+                    m.menu(tr("Démarrer une session"), Box::new(NewSession))
+                        .separator()
+                        .menu(tr("Mesurer un tour (F7)"), Box::new(MeasureTurn))
+                        .menu(tr("Mesurer le DPI"), Box::new(MeasureDpi))
+                        .menu(tr("Rescanner ce PC"), Box::new(Rescan))
+                }))
+                .child(menu("menu-view", tr("Affichage"), |m| {
+                    m.menu(tr("Tableau de bord"), Box::new(Page1))
+                        .menu(tr("Nouveau test"), Box::new(Page2))
+                        .menu(tr("Analyse"), Box::new(Page3))
+                        .menu(tr("Mes jeux"), Box::new(Page4))
+                        .menu(tr("Viseur"), Box::new(Page5))
+                        .menu(tr("Historique"), Box::new(Page6))
+                        .menu(tr("Réglages"), Box::new(Page7))
+                        .separator()
+                        .menu(tr("Menu réduit"), Box::new(ToggleSidebar))
+                        .separator()
+                        .menu(tr("Comme Windows"), Box::new(ThemeSystem))
+                        .menu(tr("Clair"), Box::new(ThemeLight))
+                        .menu(tr("Sombre"), Box::new(ThemeDark))
+                }))
+                .child(menu("menu-help", tr("Aide"), |m| {
+                    m.menu(tr("Code source et signalement de problèmes"), Box::new(OpenSource))
+                        .menu(tr("À propos"), Box::new(Page7))
+                }))
                 .child(div().flex_1())
-                .child(muted(tr("Jeu cible")).text_xs())
-                .child(div().w(px(230.)).occlude().child(
-                    Select::new(&self.target_select).small().menu_width(px(360.)).menu_max_h(px(600.)).variable_item_height(true),
-                ))
-                .child(
-                    div().occlude().child(
-                        Button::new("title-start")
-                            .icon(IconName::Play)
-                            .label(if running { tr("Session en cours...") } else { tr("Démarrer une session") })
-                            .small()
-                            .primary()
-                            .disabled(running)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.core.start_session();
-                                cx.notify();
-                            })),
-                    ),
-                ),
+                .child(muted("Sens Finder").pr_3()),
         )
     }
 
+    fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let running = self.core.session.is_some();
+        h_flex()
+            .w_full()
+            .h(px(42.))
+            .flex_shrink_0()
+            .items_center()
+            .gap_1p5()
+            .px_2()
+            .bg(c(pal().chrome))
+            .border_b_1()
+            .border_color(c(pal().border))
+            .child(
+                Button::new("tool-start")
+                    .icon(IconName::Play)
+                    .label(if running { tr("Session en cours...") } else { tr("Démarrer une session") })
+                    .primary()
+                    .small()
+                    .disabled(running)
+                    .tooltip("Ctrl+N")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.core.start_session();
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("tool-measure")
+                    .icon(IconName::Ruler)
+                    .label(tr("Mesurer un tour (F7)"))
+                    .ghost()
+                    .small()
+                    .disabled(self.core.measure.is_some() || self.core.target().is_none())
+                    .on_click(cx.listener(|this, _, _, cx| this.measure_turn(cx))),
+            )
+            .child(
+                Button::new("tool-rescan")
+                    .icon(IconName::RefreshCw)
+                    .label(tr("Rescanner ce PC"))
+                    .ghost()
+                    .small()
+                    .tooltip("F5")
+                    .on_click(cx.listener(|this, _, window, cx| this.rescan(window, cx))),
+            )
+            .child(div().flex_1())
+            .child(muted(tr("Jeu cible")))
+            .child(div().w(px(240.)).child(
+                Select::new(&self.target_select).small().menu_width(px(360.)).menu_max_h(px(600.)).variable_item_height(true),
+            ))
+    }
+
+    fn rescan(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.core.rescan();
+        self.refresh_choices(window, cx);
+        cx.notify();
+    }
+
+    /// Mesure un tour dans le jeu cible ; le résultat s'affiche sur le tableau de bord.
+    fn measure_turn(&mut self, cx: &mut Context<Self>) {
+        if self.core.target().is_some() {
+            self.core.start_measure();
+            self.page = Page::Dashboard;
+            cx.notify();
+        }
+    }
+
+    /// Navigation groupée : travail, bibliothèque, puis réglages en bas.
     fn nav(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let collapsed = self.core.store.settings.sidebar_collapsed;
-        let items = PAGES.iter().map(|&p| {
-            SidebarMenuItem::new(p.title())
-                .icon(p.icon())
-                .active(self.page == p)
-                .on_click(cx.listener(move |this, _, _, cx| this.go(p, cx)))
-        });
-        Sidebar::new("nav").collapsed(collapsed).w(px(232.)).child(SidebarMenu::new().children(items)).footer(
-            Button::new("collapse")
-                .icon(if collapsed { IconName::PanelLeftOpen } else { IconName::PanelLeftClose })
-                .ghost()
-                .small()
-                .tooltip(tr("Réduire le menu (Ctrl+B)"))
-                .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
-        )
+        let item = |p: Page, cx: &mut Context<Self>| {
+            let active = self.page == p;
+            let mut row = h_flex()
+                .id(("nav", p as usize))
+                .h(px(30.))
+                .w_full()
+                .items_center()
+                .gap_2()
+                .px_2()
+                .rounded(px(4.))
+                .cursor_pointer()
+                .when_active(active)
+                .hover(|s| s.bg(c(pal().hover)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.go(p, cx)))
+                .child(div().w(px(3.)).h(px(16.)).rounded(px(2.)).bg(if active { c(pal().accent) } else { transparent_black() }))
+                .child(Icon::new(p.icon()).size(px(15.)).text_color(c(if active { pal().accent } else { pal().muted })));
+            if !collapsed {
+                row = row.child(div().child(p.title()));
+            }
+            row
+        };
+        let separator = || div().w_full().h(px(1.)).my_1p5().bg(c(pal().border));
+        let mut nav = v_flex()
+            .w(px(if collapsed { 46. } else { 200. }))
+            .h_full()
+            .flex_shrink_0()
+            .p_1p5()
+            .gap_0p5()
+            .bg(c(pal().chrome))
+            .border_r_1()
+            .border_color(c(pal().border));
+        for p in [Page::Dashboard, Page::Test, Page::Analysis] {
+            nav = nav.child(item(p, cx));
+        }
+        nav = nav.child(separator());
+        for p in [Page::Games, Page::Crosshair, Page::History] {
+            nav = nav.child(item(p, cx));
+        }
+        nav.child(div().flex_1()).child(item(Page::Settings, cx))
     }
 
     fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
@@ -355,20 +494,55 @@ impl SensView {
     fn status_bar(&self) -> impl IntoElement {
         let s = &self.core.store.settings;
         let mouse = self.core.mouse.name.clone().unwrap_or_else(|| tr("Souris non identifiée").into());
-        let rec = self.core.rec.as_ref().map(|r| format!("{:.1} cm / 360°", r.cm));
         let state = if self.core.measure.is_some() {
-            colored(tr("Mesure F7 en cours"), WARN)
+            colored(tr("Mesure F7 en cours"), pal().warn)
         } else if self.core.session.is_some() {
-            colored(tr("Session en cours..."), GOOD)
+            colored(tr("Session en cours..."), pal().good)
         } else {
-            colored(tr("Prêt"), MUTED)
+            colored(tr("Prêt"), pal().muted)
         };
-        StatusBar::new()
-            .left(div().text_xs().child(state))
-            .left(muted(format!("{mouse} · {:.0} DPI", s.dpi)).text_xs())
-            .right(muted(rec.unwrap_or_default()).text_xs())
-            .right(muted(trf("{0} blocs mesurés", &[self.core.store.blocks.len().to_string()])).text_xs())
-            .right(muted(format!("v{}", env!("CARGO_PKG_VERSION"))).text_xs())
+        let cell = |text: String| div().px_3().border_l_1().border_color(c(pal().border)).text_color(c(pal().muted)).child(text);
+        h_flex()
+            .w_full()
+            .h(px(24.))
+            .flex_shrink_0()
+            .items_center()
+            .text_xs()
+            .bg(c(pal().chrome))
+            .border_t_1()
+            .border_color(c(pal().border))
+            .child(div().px_3().child(state))
+            .child(div().flex_1())
+            .child(cell(format!("{mouse} · {:.0} DPI", s.dpi)))
+            .child(cell(self.core.rec.as_ref().map_or_else(|| "- cm / 360°".into(), |r| format!("{:.1} cm / 360°", r.cm))))
+            .child(cell(trf("{0} blocs mesurés", &[self.core.store.blocks.len().to_string()])))
+            .child(cell(format!("v{}", env!("CARGO_PKG_VERSION"))))
+    }
+
+    fn ask_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        ask(
+            cx.entity().downgrade(),
+            tr("Importer").to_string(),
+            tr("Les réglages, mesures et journal actuels seront remplacés par le fichier exporté.").to_string(),
+            window,
+            cx,
+            |v| v.core.import_data(),
+        );
+    }
+}
+
+/// Fond de l'entrée de navigation active.
+trait ActiveRow: Sized {
+    fn when_active(self, active: bool) -> Self;
+}
+
+impl<T: Styled> ActiveRow for T {
+    fn when_active(self, active: bool) -> Self {
+        if active {
+            self.bg(c(pal().hover)).font_weight(FontWeight::SEMIBOLD)
+        } else {
+            self
+        }
     }
 }
 
@@ -388,9 +562,6 @@ impl Render for SensView {
             Page::History => self.history_page(cx),
             Page::Settings => self.settings_page(cx),
         };
-        let header = v_flex()
-            .child(div().text_size(px(24.)).font_weight(FontWeight::BOLD).child(self.page.title()))
-            .child(muted(self.page.subtitle()));
         macro_rules! goto {
             ($root:ident, $($action:ident => $page:expr),*) => {
                 $root $(.on_action(cx.listener(|this, _: &$action, _, cx| this.go($page, cx))))*
@@ -404,23 +575,44 @@ impl Render for SensView {
             cx.notify();
         }))
         .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
-        .on_action(cx.listener(|this, _: &Rescan, window, cx| {
-            this.core.rescan();
-            this.refresh_choices(window, cx);
+        .on_action(cx.listener(|this, _: &Rescan, window, cx| this.rescan(window, cx)))
+        .on_action(cx.listener(|this, _: &MeasureTurn, _, cx| this.measure_turn(cx)))
+        .on_action(cx.listener(|this, _: &MeasureDpi, _, cx| {
+            this.core.start_calib();
             cx.notify();
         }))
+        .on_action(cx.listener(|this, _: &ExportData, _, cx| {
+            this.core.export_data();
+            cx.notify();
+        }))
+        .on_action(cx.listener(|this, _: &ImportData, window, cx| this.ask_import(window, cx)))
+        .on_action(cx.listener(|this, _: &ExportReport, _, cx| {
+            this.core.export_report();
+            cx.notify();
+        }))
+        .on_action(cx.listener(|_, _: &Quit, _, cx| cx.quit()))
+        .on_action(cx.listener(|this, _: &ThemeSystem, window, cx| this.set_theme(0, window, cx)))
+        .on_action(cx.listener(|this, _: &ThemeLight, window, cx| this.set_theme(1, window, cx)))
+        .on_action(cx.listener(|this, _: &ThemeDark, window, cx| this.set_theme(2, window, cx)))
+        .on_action(cx.listener(|_, _: &OpenSource, _, cx| cx.open_url(env!("CARGO_PKG_REPOSITORY"))))
         .bg(c(pal().bg))
-        .text_color(c(TEXT))
-        .text_size(px(14.5))
-        .child(self.title_bar(cx))
+        .text_color(c(pal().text))
+        .font_family("Segoe UI")
+        .text_size(px(13.))
+        .child(self.title_bar())
+        .child(self.toolbar(cx))
         .child(
-            h_flex().flex_1().min_h(px(0.)).w_full().items_start().child(div().h_full().child(self.nav(cx))).child(
+            h_flex().flex_1().min_h(px(0.)).w_full().items_start().child(self.nav(cx)).child(
                 div().flex_1().h_full().min_w(px(0.)).overflow_hidden().child(
-                    v_flex()
-                        .id(("page", self.page as usize))
-                        .size_full()
-                        .overflow_y_scrollbar()
-                        .child(v_flex().w_full().max_w(px(1100.)).mx_auto().p_6().gap_4().child(header).children(content)),
+                    v_flex().id(("page", self.page as usize)).size_full().overflow_y_scrollbar().child(
+                        v_flex()
+                            .w_full()
+                            .max_w(px(1100.))
+                            .p_4()
+                            .gap_3()
+                            .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child(self.page.title()))
+                            .children(content),
+                    ),
                 ),
             ),
         )
@@ -471,7 +663,6 @@ pub fn run() {
     }
     application().with_assets(assets::AllAssets).run(|cx| {
         init(cx);
-        apply_theme(0, cx);
         cx.bind_keys([
             KeyBinding::new("ctrl-1", Page1, None),
             KeyBinding::new("ctrl-2", Page2, None),
@@ -484,6 +675,7 @@ pub fn run() {
             KeyBinding::new("ctrl-n", NewSession, None),
             KeyBinding::new("ctrl-b", ToggleSidebar, None),
             KeyBinding::new("f5", Rescan, None),
+            KeyBinding::new("ctrl-q", Quit, None),
         ]);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {

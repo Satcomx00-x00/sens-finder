@@ -3,7 +3,6 @@
 use crate::i18n::{tr, tr_dyn, trf};
 use crate::state::PRESETS;
 use crate::ui::charts::paint_crosshair;
-use crate::ui::theme::*;
 use crate::ui::widgets::*;
 use crate::ui::{Page, SensView};
 use gpui_kit::assets::IconName;
@@ -26,26 +25,30 @@ impl SensView {
         let s = &self.core.store.settings;
         let running = self.core.session.is_some();
 
-        let presets = h_flex().w_full().gap_3().children(PRESETS.iter().enumerate().map(|(i, &(name, blocks, flick, track))| {
-            let selected = s.n_blocks == blocks && s.flick_dur == flick && s.track_dur == track;
-            card()
-                .id(("preset", i))
-                .flex_1()
-                .cursor_pointer()
-                .border_color(c(if selected { pal().accent } else { pal().border }))
-                .child(div().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).child(tr_dyn(name)))
-                .child(muted(trf(
-                    "{0} blocs · flicks {1} s · suivi {2} s",
-                    &[blocks.to_string(), format!("{flick:.0}"), format!("{track:.0}")],
-                )))
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    let s = &mut this.core.store.settings;
-                    (s.n_blocks, s.flick_dur, s.track_dur) = (blocks, flick, track);
-                    this.core.changed();
-                    this.sync_sliders(window, cx);
-                    cx.notify();
-                }))
-        }));
+        let presets = h_flex().w_full().items_center().gap_1().children(PRESETS.iter().enumerate().map(
+            |(i, &(name, blocks, flick, track))| {
+                let selected = s.n_blocks == blocks && s.flick_dur == flick && s.track_dur == track;
+                let button = Button::new(("preset", i))
+                    .label(tr_dyn(name))
+                    .small()
+                    .tooltip(trf(
+                        "{0} blocs · flicks {1} s · suivi {2} s",
+                        &[blocks.to_string(), format!("{flick:.0}"), format!("{track:.0}")],
+                    ))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        let s = &mut this.core.store.settings;
+                        (s.n_blocks, s.flick_dur, s.track_dur) = (blocks, flick, track);
+                        this.core.changed();
+                        this.sync_sliders(window, cx);
+                        cx.notify();
+                    }));
+                if selected {
+                    button.primary()
+                } else {
+                    button.outline()
+                }
+            },
+        ));
 
         let tuning = card()
             .flex_1()
@@ -88,7 +91,8 @@ impl SensView {
 
         let x = s.crosshair;
         let summary = card()
-            .w(px(340.))
+            .w(px(330.))
+            .flex_shrink_0()
             .child(caption(tr("Viseur")))
             .child(canvas(|b, _, _| b, move |_, b, window, _| paint_crosshair(b, &x, window)).w_full().h(px(130.)))
             .child(
@@ -109,7 +113,7 @@ impl SensView {
                     .icon(IconName::Play)
                     .label(if running { tr("Session en cours...") } else { tr("Démarrer une session") })
                     .primary()
-                    .large()
+                    .small()
                     .w_full()
                     .disabled(running)
                     .on_click(cx.listener(|this, _, _, cx| {

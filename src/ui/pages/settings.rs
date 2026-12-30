@@ -41,26 +41,16 @@ impl SensView {
         let core = &self.core;
         let s = &core.store.settings;
 
-        let themes = h_flex().gap_2().children(PALETTES.iter().enumerate().map(|(i, p)| {
-            let selected = s.theme as usize == i;
-            h_flex()
-                .id(("theme", i))
-                .items_center()
-                .gap_2()
-                .px_3()
-                .py_1p5()
-                .rounded(px(8.))
-                .cursor_pointer()
-                .border_1()
-                .border_color(c(if selected { p.accent } else { pal().border }))
-                .child(div().size(px(14.)).rounded(px(7.)).bg(c(p.accent)))
-                .child(tr_dyn(p.name))
-                .on_click(cx.listener(move |v, _: &ClickEvent, _, cx| {
-                    v.core.store.settings.theme = i as u8;
-                    v.core.save();
-                    apply_theme(i, cx);
-                    cx.notify();
-                }))
+        let themes = h_flex().gap_1().children(THEMES.iter().enumerate().map(|(i, name)| {
+            let b = Button::new(("theme", i))
+                .label(tr_dyn(name))
+                .small()
+                .on_click(cx.listener(move |v, _: &ClickEvent, window, cx| v.set_theme(i, window, cx)));
+            if (s.theme as usize).min(THEMES.len() - 1) == i {
+                b.primary()
+            } else {
+                b.outline()
+            }
         }));
         let appearance = card()
             .child(caption(tr("Apparence")))
@@ -107,7 +97,8 @@ impl SensView {
             ))
             .child(h_flex().child(act("redetect", tr("Tout redétecter"), cx, |v| v.core.auto_fill()).small().outline()));
         if core.calib_result.is_some_and(|m| (m / s.dpi).ln().abs() > 0.08) {
-            mouse = mouse.child(colored(tr("Écart notable avec le DPI affiché : corrigez-le ou refaites la mesure."), WARN));
+            mouse =
+                mouse.child(colored(tr("Écart notable avec le DPI affiché : corrigez-le ou refaites la mesure."), pal().warn));
         }
         if let (Some(speed), Some(accel)) = (core.mouse.win_speed, core.mouse.win_accel) {
             mouse = mouse.child(muted(trf(
@@ -117,7 +108,7 @@ impl SensView {
             if accel {
                 mouse = mouse.child(colored(
                     tr("L'accélération Windows fausse la visée dans les jeux sans entrée brute : désactivez « Améliorer la précision du pointeur »."),
-                    WARN,
+                    pal().warn,
                 ));
             }
         }
@@ -219,12 +210,12 @@ impl SensView {
 
         let mut keys = card().child(caption(tr("Raccourcis clavier")));
         for (i, page) in PAGES.iter().enumerate() {
-            keys = keys.child(setting(page.title(), "", pill(format!("Ctrl+{}", i + 1), MUTED)));
+            keys = keys.child(setting(page.title(), "", pill(format!("Ctrl+{}", i + 1), pal().muted)));
         }
         keys = keys
-            .child(setting(tr("Démarrer une session"), "", pill("Ctrl+N", MUTED)))
-            .child(setting(tr("Rescanner ce PC"), "", pill("F5", MUTED)))
-            .child(setting(tr("Réduire le menu (Ctrl+B)"), "", pill("Ctrl+B", MUTED)));
+            .child(setting(tr("Démarrer une session"), "", pill("Ctrl+N", pal().muted)))
+            .child(setting(tr("Rescanner ce PC"), "", pill("F5", pal().muted)))
+            .child(setting(tr("Réduire le menu (Ctrl+B)"), "", pill("Ctrl+B", pal().muted)));
 
         let about = card()
             .child(caption(tr("À propos")))

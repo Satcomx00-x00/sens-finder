@@ -18,17 +18,17 @@ impl SensView {
             .flex_wrap()
             .items_center()
             .gap_2()
-            .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).child(g.name.clone()));
+            .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).child(g.name.clone()));
         if g.name == s.target_game {
             head = head.child(pill(tr("jeu cible"), pal().accent));
         }
         head = head.child(if g.installed {
-            pill(tr("installé"), GOOD)
+            pill(tr("installé"), pal().good)
         } else {
-            pill(tr("réglages seuls, jeu absent de ce PC"), MUTED)
+            pill(tr("réglages seuls, jeu absent de ce PC"), pal().muted)
         });
         if !g.verified {
-            head = head.child(pill(tr("format non contrôlé, à vérifier en jeu"), WARN));
+            head = head.child(pill(tr("format non contrôlé, à vérifier en jeu"), pal().warn));
         }
         let mut t = card().flex_1().min_w(px(0.)).child(head);
 
@@ -114,18 +114,6 @@ impl SensView {
             h_flex()
                 .gap_2()
                 .child(
-                    Button::new("rescan")
-                        .icon(IconName::RefreshCw)
-                        .label(tr("Rescanner ce PC"))
-                        .outline()
-                        .tooltip("F5")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.core.rescan();
-                            this.refresh_choices(window, cx);
-                            cx.notify();
-                        })),
-                )
-                .child(
                     act("export", tr("Exporter le rapport (.txt)"), cx, |v| v.core.export_report())
                         .icon(IconName::Download)
                         .outline(),
@@ -147,29 +135,30 @@ impl SensView {
             out.push(card().child(tr("Aucun jeu de tir pris en charge n'a été trouvé sur ce PC.")).into_any_element());
         } else {
             let shown = self.game_index.min(core.scan.games.len() - 1);
-            let list = card().w(px(250.)).p_2().gap_1().children(core.scan.games.iter().enumerate().map(|(i, g)| {
-                let dot = if g.installed { GOOD } else { MUTED };
-                v_flex()
-                    .id(("game", i))
-                    .w_full()
-                    .px_3()
-                    .py_2()
-                    .rounded(px(8.))
-                    .cursor_pointer()
-                    .bg(c(if i == shown { pal().raised } else { pal().card }))
-                    .hover(|s| s.bg(c(pal().raised)))
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap_2()
-                            .child(div().size(px(7.)).rounded(px(4.)).bg(c(dot)))
-                            .child(g.name.clone()),
-                    )
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.game_index = i;
-                        cx.notify();
-                    }))
-            }));
+            let list =
+                card().w(px(230.)).flex_shrink_0().p_1().gap_0().children(core.scan.games.iter().enumerate().map(|(i, g)| {
+                    let dot = if g.installed { pal().good } else { pal().muted };
+                    v_flex()
+                        .id(("game", i))
+                        .w_full()
+                        .px_2()
+                        .py_1p5()
+                        .rounded(px(4.))
+                        .cursor_pointer()
+                        .bg(c(if i == shown { pal().hover } else { pal().surface }))
+                        .hover(|s| s.bg(c(pal().hover)))
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .gap_2()
+                                .child(div().size(px(7.)).rounded(px(4.)).bg(c(dot)))
+                                .child(g.name.clone()),
+                        )
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.game_index = i;
+                            cx.notify();
+                        }))
+                }));
             out.push(
                 h_flex()
                     .w_full()

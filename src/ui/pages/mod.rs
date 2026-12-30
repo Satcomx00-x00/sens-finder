@@ -31,7 +31,7 @@ impl SensView {
                     div()
                         .flex_1()
                         .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(title))
-                        .child(colored(text, MUTED)),
+                        .child(colored(text, pal().muted)),
                 ),
             );
         }

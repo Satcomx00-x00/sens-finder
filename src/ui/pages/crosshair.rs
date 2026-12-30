@@ -69,7 +69,7 @@ impl SensView {
                 .rounded(px(15.))
                 .bg(c(color))
                 .border_2()
-                .border_color(c(if x.color == color { WHITE } else { pal().border }))
+                .border_color(c(if x.color == color { pal().text } else { pal().border }))
                 .cursor_pointer()
                 .on_click(cx.listener(move |v, _: &ClickEvent, _, cx| {
                     v.edit_crosshair(|x| x.color = color);

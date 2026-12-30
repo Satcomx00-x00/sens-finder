@@ -121,7 +121,7 @@ pub(super) fn paint_chart(b: Bounds<Pixels>, rec: &Rec, current: Option<f64>, wi
     (y0, y1) = (y0 - pad, y1 + pad);
     let sx = |cm: f64| l + ((cm.ln() - x0) / (x1 - x0)) as f32 * (r - l);
     let sy = |v: f64| bt - ((v - y0) / (y1 - y0)) as f32 * (bt - t);
-    let (grid, axis, accent) = (c(pal().border), c(MUTED), c(pal().accent));
+    let (grid, axis, accent) = (c(pal().border), c(pal().muted), c(pal().accent));
 
     for tick in [6.0, 8.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 80.0, 100.0, 150.0, 200.0] {
         if tick >= rec.grid[0] * 0.999 && tick <= rec.grid[n - 1] * 1.001 {
@@ -163,7 +163,7 @@ pub(super) fn paint_chart(b: Bounds<Pixels>, rec: &Rec, current: Option<f64>, wi
     stroke(window, &[(sx(rec.cm), t), (sx(rec.cm), bt)], 1.5, accent);
     for p in &rec.points {
         if p.0 >= rec.grid[0] * 0.999 && p.0 <= rec.grid[n - 1] * 1.001 {
-            dot(window, sx(p.0), sy(p.1), 3.5, c(ORANGE));
+            dot(window, sx(p.0), sy(p.1), 3.5, c(pal().point));
         }
     }
 }
@@ -181,7 +181,7 @@ pub(super) fn paint_time_chart(b: Bounds<Pixels>, pts: &[(f64, f64, f64)], m: &T
     let y_max = pts.iter().map(|p| p.1 + p.2).fold(m.total(lo).max(m.total(hi)), f64::max) * 1.08;
     let sx = |cm: f64| l + ((cm / lo).ln() / (hi / lo).ln()) as f32 * (r - l);
     let sy = |v: f64| bt - (v / y_max).clamp(0.0, 1.0) as f32 * (bt - t);
-    let (grid, axis) = (c(pal().border), c(MUTED));
+    let (grid, axis) = (c(pal().border), c(pal().muted));
     for i in 0..=4 {
         let v = y_max * i as f64 / 4.0;
         stroke(window, &[(l, sy(v)), (r, sy(v))], 1.0, grid);
@@ -196,31 +196,31 @@ pub(super) fn paint_time_chart(b: Bounds<Pixels>, pts: &[(f64, f64, f64)], m: &T
     let curve = |f: &dyn Fn(f64) -> f64| -> Vec<(f32, f32)> {
         (0..=60).map(|i| lo * (hi / lo).powf(i as f64 / 60.0)).map(|cm| (sx(cm), sy(f(cm)))).collect()
     };
-    stroke(window, &curve(&|cm| m.ballistic(cm)), 1.5, c(BALLISTIC));
-    stroke(window, &curve(&|cm| m.correction(cm)), 1.5, c(WARN));
-    stroke(window, &curve(&|cm| m.total(cm)), 2.0, c(WHITE));
+    stroke(window, &curve(&|cm| m.ballistic(cm)), 1.5, c(pal().ballistic));
+    stroke(window, &curve(&|cm| m.correction(cm)), 1.5, c(pal().warn));
+    stroke(window, &curve(&|cm| m.total(cm)), 2.0, c(pal().text));
     for p in pts {
-        dot(window, sx(p.0), sy(p.1), 3.0, c(BALLISTIC));
-        dot(window, sx(p.0), sy(p.2), 3.0, c(WARN));
+        dot(window, sx(p.0), sy(p.1), 3.0, c(pal().ballistic));
+        dot(window, sx(p.0), sy(p.2), 3.0, c(pal().warn));
     }
-    stroke(window, &[(sx(m.cm_star), t), (sx(m.cm_star), bt)], 1.0, c(WHITE).opacity(0.5));
+    stroke(window, &[(sx(m.cm_star), t), (sx(m.cm_star), bt)], 1.0, c(pal().text).opacity(0.5));
 }
 
 /// Trajectoires de flicks normalisées : départ en (0, 0), cible en (1, 0).
 pub(super) fn paint_paths(b: Bounds<Pixels>, paths: &[Vec<[f32; 2]>], window: &mut Window, cx: &mut App) {
     let (ox, oy, w, h): (f32, f32, f32, f32) = (b.origin.x.into(), b.origin.y.into(), b.size.width.into(), b.size.height.into());
-    rect(window, ox, oy, ox + w, oy + h, c(0x0F131B));
+    rect(window, ox, oy, ox + w, oy + h, c(pal().sunken));
     // même échelle sur les deux axes : l'axe horizontal couvre de -0,1 à 1,4
     let scale = w / 1.5;
     let (cy, half) = (oy + h / 2.0, h / 2.0);
     let at = |p: f32, q: f32| (ox + (p + 0.1).clamp(0.0, 1.5) * scale, cy - (q * scale).clamp(-half, half));
     stroke(window, &[at(-0.1, 0.0), at(1.4, 0.0)], 1.0, c(pal().border));
     let (tx, ty) = at(1.0, 0.0);
-    ring(window, tx, ty, 0.07 * scale, 1.5, c(ORANGE));
+    ring(window, tx, ty, 0.07 * scale, 1.5, c(pal().point));
     let (sx, sy) = at(0.0, 0.0);
-    dot(window, sx, sy, 3.0, c(MUTED));
+    dot(window, sx, sy, 3.0, c(pal().muted));
     if paths.is_empty() {
-        label(window, cx, tr("pas encore de bloc").into(), ox + w / 2.0, cy - 16.0, 12.5, c(MUTED), 0.5, 0.5);
+        label(window, cx, tr("pas encore de bloc").into(), ox + w / 2.0, cy - 16.0, 12.5, c(pal().muted), 0.5, 0.5);
     }
     for path in paths {
         let pts: Vec<(f32, f32)> = path.iter().map(|p| at(p[0], p[1])).collect();
@@ -244,14 +244,57 @@ pub(super) fn paint_trend(b: Bounds<Pixels>, values: &[f64], unit: &str, window:
     for k in 0..=2 {
         let v = lo + (hi - lo) * k as f64 / 2.0;
         stroke(window, &[(l, sy(v)), (r, sy(v))], 1.0, c(pal().border));
-        label(window, cx, format!("{v:.1}{unit}"), l - 6.0, sy(v), 11.5, c(MUTED), 1.0, 0.5);
+        label(window, cx, format!("{v:.1}{unit}"), l - 6.0, sy(v), 11.5, c(pal().muted), 1.0, 0.5);
     }
     let pts: Vec<(f32, f32)> = values.iter().enumerate().map(|(i, v)| (sx(i), sy(*v))).collect();
     stroke(window, &pts, 2.0, c(pal().accent));
     for (i, p) in pts.iter().enumerate() {
         dot(window, p.0, p.1, 3.5, c(pal().accent));
         if values.len() <= 12 {
-            label(window, cx, format!("{}", i + 1), p.0, bt + 4.0, 11.0, c(MUTED), 0.5, 0.0);
+            label(window, cx, format!("{}", i + 1), p.0, bt + 4.0, 11.0, c(pal().muted), 0.5, 0.0);
         }
     }
+}
+
+/// Règle des sensibilités : la plage testée en cm (échelle logarithmique), l'intervalle
+/// probable, les blocs joués, la sensibilité actuelle et l'aiguille de la recommandation.
+pub(super) fn paint_ruler(b: Bounds<Pixels>, rec: &Rec, current: Option<f64>, window: &mut Window, cx: &mut App) {
+    let n = rec.grid.len();
+    if n < 2 {
+        return;
+    }
+    let (ox, oy, w): (f32, f32, f32) = (b.origin.x.into(), b.origin.y.into(), b.size.width.into());
+    let (l, r, base) = (ox + 10.0, ox + w - 10.0, oy + 46.0);
+    let (lo, hi) = (rec.grid[0], rec.grid[n - 1]);
+    let sx = |cm: f64| l + ((cm / lo).ln() / (hi / lo).ln()).clamp(0.0, 1.0) as f32 * (r - l);
+    let p = pal();
+
+    rect(window, l, base - 22.0, r, base, c(p.sunken));
+    rect(window, sx(rec.lo), base - 22.0, sx(rec.hi), base, c(p.accent).opacity(0.28));
+    stroke(window, &[(l, base), (r, base)], 1.0, c(p.muted));
+    // graduations : tous les centimètres jusqu'à 30, puis tous les 5
+    let mut cm = lo.ceil();
+    while cm <= hi {
+        let v = cm as u32;
+        let major = v % 10 == 0 || (v % 5 == 0 && v <= 30);
+        if v <= 30 || v % 5 == 0 {
+            let height = if major { 10.0 } else { 5.0 };
+            stroke(window, &[(sx(cm), base), (sx(cm), base + height)], 1.0, c(p.muted));
+            if major {
+                label(window, cx, v.to_string(), sx(cm), base + 12.0, 11.0, c(p.muted), 0.5, 0.0);
+            }
+        }
+        cm += 1.0;
+    }
+    for point in &rec.points {
+        if point.0 >= lo && point.0 <= hi {
+            stroke(window, &[(sx(point.0), base - 8.0), (sx(point.0), base - 1.0)], 1.5, c(p.point));
+        }
+    }
+    if let Some(cur) = current.filter(|v| *v >= lo && *v <= hi) {
+        ring(window, sx(cur), base - 15.0, 4.0, 1.5, c(p.text));
+    }
+    let x = sx(rec.cm);
+    stroke(window, &[(x, base - 30.0), (x, base)], 2.0, c(p.accent));
+    polygon(window, &[(x - 6.0, base - 36.0), (x + 6.0, base - 36.0), (x, base - 27.0)], c(p.accent));
 }
