@@ -5,6 +5,7 @@ use crate::state::Settings;
 use crate::ui::theme::*;
 use crate::ui::widgets::*;
 use crate::ui::{SensView, PAGES};
+use crate::update::{self, Status as UpdateStatus};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::select::Select;
@@ -217,11 +218,65 @@ impl SensView {
             .child(setting(tr("Rescanner ce PC"), "", pill("F5", pal().muted)))
             .child(setting(tr("Réduire le menu (Ctrl+B)"), "", pill("Ctrl+B", pal().muted)));
 
+        let modes = h_flex().gap_1().children(
+            [(update::AUTOMATIC, tr("Automatiques")), (update::NOTIFY, tr("Me prévenir")), (update::OFF, tr("Désactivées"))]
+                .into_iter()
+                .map(|(mode, name)| {
+                    let b = act(("updates", mode as usize), name, cx, move |v| v.core.set_update_mode(mode)).small();
+                    if s.updates == mode {
+                        b.primary()
+                    } else {
+                        b.outline()
+                    }
+                }),
+        );
+        let state = match &core.updater.status {
+            UpdateStatus::Idle => String::new(),
+            UpdateStatus::Checking => tr("Recherche en cours...").to_string(),
+            UpdateStatus::UpToDate => tr("Vous avez la dernière version.").to_string(),
+            UpdateStatus::Available(r) => trf("Version {0} disponible.", std::slice::from_ref(&r.version)),
+            UpdateStatus::Downloading(v) => trf("Téléchargement de la version {0}...", std::slice::from_ref(v)),
+            UpdateStatus::Ready(r) => trf("Version {0} prête à être installée.", std::slice::from_ref(&r.version)),
+            UpdateStatus::Failed(e) => e.clone(),
+        };
+        let mut buttons = h_flex().gap_2().child(
+            Button::new("check-updates")
+                .label(tr("Rechercher les mises à jour"))
+                .small()
+                .outline()
+                .on_click(cx.listener(|v, _: &ClickEvent, _, cx| v.check_updates(cx))),
+        );
+        match &core.updater.status {
+            UpdateStatus::Available(_) => {
+                buttons =
+                    buttons.child(act("update-get", tr("Télécharger"), cx, |v| v.core.updater.download()).small().primary());
+            }
+            UpdateStatus::Ready(_) => {
+                buttons = buttons.child(
+                    Button::new("update-restart")
+                        .label(tr("Redémarrer et installer"))
+                        .small()
+                        .primary()
+                        .on_click(cx.listener(|v, _: &ClickEvent, _, cx| v.restart_to_update(cx))),
+                );
+            }
+            _ => {}
+        }
+        let updates = card()
+            .child(caption(tr("Mises à jour")))
+            .child(setting(
+                tr("Installation"),
+                tr("Automatiques : la nouvelle version est téléchargée puis installée à la fermeture."),
+                modes,
+            ))
+            .child(muted(state))
+            .child(buttons);
+
         let about = card()
             .child(caption(tr("À propos")))
             .child(strong(format!("Sens Finder {}", env!("CARGO_PKG_VERSION"))))
             .child(muted(tr("Logiciel libre et gratuit, sous licence MIT.")))
-            .child(muted(tr("Rien n'est envoyé sur Internet : vos mesures restent sur ce PC.")))
+            .child(muted(tr("Vos mesures restent sur ce PC. Seule la recherche de mises à jour contacte GitHub.")))
             .child(muted(tr("Sens Finder n'est affilié à aucun jeu ni éditeur.")))
             .child(h_flex().child(
                 Button::new("repo").label(tr("Code source et signalement de problèmes")).small().outline().on_click(
@@ -231,6 +286,6 @@ impl SensView {
                 ),
             ));
 
-        [appearance, mouse, range, data, keys, about].into_iter().map(IntoElement::into_any_element).collect()
+        [appearance, mouse, range, updates, data, keys, about].into_iter().map(IntoElement::into_any_element).collect()
     }
 }

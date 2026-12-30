@@ -43,3 +43,11 @@ Name: "{autodesktop}\Sens Finder"; Filename: "{app}\sens-finder.exe"; Tasks: des
 
 [Run]
 Filename: "{app}\sens-finder.exe"; Description: "{cm:LaunchProgram,Sens Finder}"; Flags: nowait postinstall skipifsilent
+; mise à jour silencieuse lancée par l'application : la relancer
+Filename: "{app}\sens-finder.exe"; Parameters: "--updated"; Flags: nowait; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;

@@ -10,6 +10,7 @@ mod widgets;
 
 use crate::i18n::{self, tr, trf};
 use crate::state::{Core, Settings};
+use crate::update::{self, Status as UpdateStatus};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::command::CommandState;
@@ -49,7 +50,8 @@ actions!(
         ThemeLight,
         ThemeDark,
         OpenSource,
-        TogglePalette
+        TogglePalette,
+        CheckUpdates
     ]
 );
 
@@ -179,7 +181,11 @@ fn signature(items: &[GameChoice], selected: usize) -> String {
 
 impl SensView {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let core = Core::new();
+        let mut core = Core::new();
+        update::set_mode(core.store.settings.updates);
+        if core.store.settings.updates != update::OFF {
+            core.check_updates(false);
+        }
         let s = core.store.settings.clone();
         apply_theme(s.theme as usize, window, cx);
 
@@ -381,7 +387,8 @@ impl SensView {
                         .menu(tr("Sombre"), Box::new(ThemeDark))
                 }))
                 .child(menu("menu-help", tr("Aide"), |m| {
-                    m.menu(tr("Code source et signalement de problèmes"), Box::new(OpenSource))
+                    m.menu(tr("Rechercher les mises à jour"), Box::new(CheckUpdates))
+                        .menu(tr("Code source et signalement de problèmes"), Box::new(OpenSource))
                         .menu(tr("À propos"), Box::new(Page7))
                 }))
                 .child(div().flex_1())
@@ -466,6 +473,58 @@ impl SensView {
         cx.notify();
     }
 
+    pub(crate) fn check_updates(&mut self, cx: &mut Context<Self>) {
+        self.core.check_updates(true);
+        cx.notify();
+    }
+
+    /// Installe la version téléchargée puis ferme ; jamais pendant un test ou une mesure.
+    pub(crate) fn restart_to_update(&mut self, cx: &mut Context<Self>) {
+        if self.core.session.is_some() || self.core.measure.is_some() {
+            self.core.apply_msg = Some(tr("Terminez d'abord le test ou la mesure en cours.").to_string());
+        } else if self.core.updater.restart() {
+            cx.quit();
+        }
+        cx.notify();
+    }
+
+    /// Case de la barre d'état, présente seulement s'il y a quelque chose à installer.
+    fn update_cell(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (text, action): (String, Option<fn(&mut Self, &mut Context<Self>)>) = match &self.core.updater.status {
+            UpdateStatus::Available(r) => (
+                trf("Télécharger la version {0}", std::slice::from_ref(&r.version)),
+                Some(|v, cx| {
+                    v.core.updater.download();
+                    cx.notify();
+                }),
+            ),
+            UpdateStatus::Downloading(version) => {
+                (trf("Téléchargement de la version {0}...", std::slice::from_ref(version)), None)
+            }
+            UpdateStatus::Ready(s) => {
+                (trf("Redémarrer pour installer la version {0}", std::slice::from_ref(&s.version)), Some(Self::restart_to_update))
+            }
+            _ => return None,
+        };
+        let mut cell = div()
+            .id("update")
+            .px_3()
+            .h_full()
+            .flex()
+            .items_center()
+            .border_l_1()
+            .border_color(c(pal().border))
+            .text_color(c(pal().accent))
+            .child(text);
+        if let Some(run) = action {
+            cell = cell
+                .cursor_pointer()
+                .hover(|s| s.bg(c(pal().hover)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| run(this, cx)));
+        }
+        Some(cell.into_any_element())
+    }
+
     /// Mesure un tour dans le jeu cible ; le résultat s'affiche sur le tableau de bord.
     fn measure_turn(&mut self, cx: &mut Context<Self>) {
         if self.core.target().is_some() {
@@ -527,7 +586,7 @@ impl SensView {
         cx.notify();
     }
 
-    fn status_bar(&self) -> impl IntoElement {
+    fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let s = &self.core.store.settings;
         let mouse = self.core.mouse.name.clone().unwrap_or_else(|| tr("Souris non identifiée").into());
         let state = if self.core.measure.is_some() {
@@ -549,6 +608,7 @@ impl SensView {
             .border_color(c(pal().border))
             .child(div().px_3().child(state))
             .child(div().flex_1())
+            .children(self.update_cell(cx))
             .child(cell(format!("{mouse} · {:.0} DPI", s.dpi)))
             .child(cell(self.core.rec.as_ref().map_or_else(|| "- cm / 360°".into(), |r| format!("{:.1} cm / 360°", r.cm))))
             .child(cell(trf("{0} blocs mesurés", &[self.core.store.blocks.len().to_string()])))
@@ -614,6 +674,7 @@ impl Render for SensView {
                 this.core.start_session();
                 cx.notify();
             }))
+            .on_action(cx.listener(|this, _: &CheckUpdates, _, cx| this.check_updates(cx)))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
             .on_action(cx.listener(|this, _: &Rescan, window, cx| this.rescan(window, cx)))
             .on_action(cx.listener(|this, _: &MeasureTurn, _, cx| this.measure_turn(cx)))
@@ -656,7 +717,7 @@ impl Render for SensView {
                     ),
                 ),
             )
-            .child(self.status_bar())
+            .child(self.status_bar(cx))
             .children(layer)
     }
 }
@@ -668,6 +729,7 @@ fn already_running() -> bool {
     extern "system" {
         fn CreateMutexW(attributes: *const u8, owner: i32, name: *const u16) -> *mut u8;
         fn GetLastError() -> u32;
+        fn CloseHandle(handle: *mut u8) -> i32;
     }
     #[link(name = "user32")]
     extern "system" {
@@ -683,9 +745,19 @@ fn already_running() -> bool {
     // SAFETY: chaînes UTF-16 terminées par zéro, vivantes pendant les appels ; le mutex est
     // volontairement gardé jusqu'à la fin du processus.
     unsafe {
-        CreateMutexW(std::ptr::null(), 0, name.as_ptr());
-        if GetLastError() != 183 {
-            return false;
+        // relancé par une mise à jour : laisse à l'ancienne version le temps de se fermer
+        let mut tries = if std::env::args().any(|a| a == update::RELAUNCHED) { 50 } else { 0 };
+        loop {
+            let mutex = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+            if GetLastError() != 183 {
+                return false;
+            }
+            if tries == 0 {
+                break;
+            }
+            tries -= 1;
+            CloseHandle(mutex);
+            std::thread::sleep(Duration::from_millis(200));
         }
         let window = FindWindowW(std::ptr::null(), wide("Sens Finder").as_ptr());
         if !window.is_null() {
@@ -719,6 +791,11 @@ pub fn run() {
             KeyBinding::new("f5", Rescan, None),
             KeyBinding::new("ctrl-q", Quit, None),
         ]);
+        cx.on_app_quit(|_| {
+            update::install_on_quit();
+            async {}
+        })
+        .detach();
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();

@@ -26,6 +26,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist | Out-Null
+          # fichier seul : c'est lui que les versions portables téléchargent pour se mettre à jour
+          Copy-Item target/release/sens-finder.exe dist/
           Compress-Archive -Path target/release/sens-finder.exe, LICENSE, README.md, PRIVACY.md, THIRD_PARTY.md -DestinationPath "dist/sens-finder-$env:VERSION-windows-x64.zip"
       - name: Installer
         shell: pwsh

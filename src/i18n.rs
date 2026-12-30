@@ -102,6 +102,7 @@ mod tests {
             include_str!("ui/pages/settings.rs"),
             include_str!("ui/pages/test.rs"),
             include_str!("state.rs"),
+            include_str!("update.rs"),
             include_str!("game.rs"),
             include_str!("games.rs"),
             include_str!("play.rs"),

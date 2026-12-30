@@ -43,7 +43,7 @@ Each release ships a `SHA256SUMS.txt` to check your download.
 
 ## Privacy
 
-Nothing is sent over the network. See [PRIVACY.md](PRIVACY.md).
+Your measurements never leave your PC; the only network connection is the update check, which you can turn off. See [PRIVACY.md](PRIVACY.md).
 
 ## Build from source
 

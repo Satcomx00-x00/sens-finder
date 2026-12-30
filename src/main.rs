@@ -13,6 +13,7 @@ mod state;
 mod system;
 mod textimg;
 mod ui;
+mod update;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

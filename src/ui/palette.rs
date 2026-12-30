@@ -20,6 +20,7 @@ enum Cmd {
     ImportData,
     ExportReport,
     Sidebar,
+    CheckUpdates,
     Target(String),
     Theme(usize),
     Lang(&'static str),
@@ -75,6 +76,8 @@ impl SensView {
         actions.push(entry(tr("Importer les données"), IconName::Upload, "", Cmd::ImportData));
         actions.push(entry(tr("Exporter le rapport (.txt)"), IconName::Download, "", Cmd::ExportReport));
         actions.push(entry(tr("Menu réduit"), IconName::PanelLeft, "Ctrl+B", Cmd::Sidebar));
+
+        actions.push(entry(tr("Rechercher les mises à jour"), IconName::RefreshCw, "", Cmd::CheckUpdates));
 
         const KEYS: [&str; 7] = ["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5", "Ctrl+6", "Ctrl+7"];
         let pages = PAGES.iter().zip(KEYS).map(|(&p, key)| entry(p.title(), p.icon(), key, Cmd::Go(p))).collect();
@@ -146,6 +149,7 @@ impl SensView {
             Cmd::ImportData => self.ask_import(window, cx),
             Cmd::ExportReport => self.core.export_report(),
             Cmd::Sidebar => self.toggle_sidebar(cx),
+            Cmd::CheckUpdates => self.check_updates(cx),
             Cmd::Target(name) => {
                 self.core.set_target(&name);
                 self.refresh_choices(window, cx);

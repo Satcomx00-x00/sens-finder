@@ -11,6 +11,7 @@ use crate::optimizer::{
 };
 use crate::play::PlayConfig;
 use crate::system;
+use crate::update::{Status as UpdateStatus, Updater};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -57,6 +58,8 @@ pub struct Settings {
     pub theme: u8,
     pub crosshair: Crosshair,
     pub sidebar_collapsed: bool,
+    /// Mises à jour : voir `update::AUTOMATIC`, `NOTIFY` et `OFF`.
+    pub updates: u8,
     /// Position et taille de la fenêtre à la dernière fermeture : x, y, largeur, hauteur.
     pub window: Option<[f32; 4]>,
 }
@@ -84,6 +87,7 @@ impl Default for Settings {
             theme: 0,
             crosshair: Crosshair::default(),
             sidebar_collapsed: false,
+            updates: crate::update::AUTOMATIC,
             window: None,
         }
     }
@@ -272,6 +276,7 @@ pub struct Core {
     pub apply_msg: Option<String>,
     pub report_msg: Option<String>,
     pub save_error: Option<String>,
+    pub updater: Updater,
 }
 
 impl Drop for Core {
@@ -295,6 +300,7 @@ impl Core {
         } else {
             i18n::set(&store.settings.language);
         }
+        let updater = Updater::new(&path);
         let mut core = Core {
             store,
             path,
@@ -313,6 +319,7 @@ impl Core {
             apply_msg: None,
             report_msg: None,
             save_error: None,
+            updater,
         };
         if !core.store.settings.auto_done {
             core.auto_fill();
@@ -753,7 +760,36 @@ impl Core {
         let a = self.poll_session();
         let b = self.poll_measure();
         let c = self.poll_calib();
-        a || b || c
+        let d = self.poll_update();
+        a || b || c || d
+    }
+
+    /// Cherche une mise à jour ; `asked` si l'utilisateur l'a demandé (le résultat est alors annoncé).
+    pub fn check_updates(&mut self, asked: bool) {
+        self.updater.check(self.store.settings.updates, asked);
+    }
+
+    pub fn set_update_mode(&mut self, mode: u8) {
+        self.store.settings.updates = mode;
+        crate::update::set_mode(mode);
+        self.save();
+    }
+
+    fn poll_update(&mut self) -> bool {
+        if !self.updater.poll() {
+            return false;
+        }
+        let asked = self.updater.asked;
+        match &self.updater.status {
+            UpdateStatus::Ready(s) => {
+                self.apply_msg = Some(trf("Version {0} prête à être installée.", std::slice::from_ref(&s.version)))
+            }
+            UpdateStatus::Available(r) => self.apply_msg = Some(trf("Version {0} disponible.", std::slice::from_ref(&r.version))),
+            UpdateStatus::UpToDate if asked => self.apply_msg = Some(tr("Vous avez la dernière version.").to_string()),
+            UpdateStatus::Failed(e) if asked => self.apply_msg = Some(e.clone()),
+            _ => {}
+        }
+        true
     }
 
     // ---------- écriture dans les jeux ----------

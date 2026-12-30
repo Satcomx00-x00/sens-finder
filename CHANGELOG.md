@@ -8,6 +8,7 @@
 - Dashboard with indicators and session-over-session progress.
 - Session presets, game list with detail view, crosshair and settings pages.
 - Target game list showing each game's status, sensitivity and field of view.
+- Automatic updates from GitHub releases, verified by SHA-256; can be set to notify only or off.
 - Command palette (Ctrl+K) for pages, actions, target game, theme and language.
 - Charts answer the mouse: sensitivity, expected performance and measured blocks on hover.
 - Short entrance animations, off when Windows animation effects are disabled.
