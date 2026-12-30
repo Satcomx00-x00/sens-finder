@@ -89,7 +89,17 @@ mod tests {
     /// Clés passées à `tr` et `trf` dans le code.
     fn used_keys() -> Vec<String> {
         let sources = [
-            include_str!("ui.rs"),
+            include_str!("ui/mod.rs"),
+            include_str!("ui/charts.rs"),
+            include_str!("ui/widgets.rs"),
+            include_str!("ui/pages/mod.rs"),
+            include_str!("ui/pages/analysis.rs"),
+            include_str!("ui/pages/crosshair.rs"),
+            include_str!("ui/pages/dashboard.rs"),
+            include_str!("ui/pages/games.rs"),
+            include_str!("ui/pages/history.rs"),
+            include_str!("ui/pages/settings.rs"),
+            include_str!("ui/pages/test.rs"),
             include_str!("state.rs"),
             include_str!("game.rs"),
             include_str!("games.rs"),

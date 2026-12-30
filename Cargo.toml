@@ -1,6 +1,6 @@
 [package]
 name = "sens-finder"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 description = "Find the mouse sensitivity you aim best with"
 license = "MIT"

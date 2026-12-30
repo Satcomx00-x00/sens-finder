@@ -56,6 +56,9 @@ pub struct Settings {
     pub language: String,
     pub theme: u8,
     pub crosshair: Crosshair,
+    pub sidebar_collapsed: bool,
+    /// Position et taille de la fenêtre à la dernière fermeture : x, y, largeur, hauteur.
+    pub window: Option<[f32; 4]>,
 }
 
 impl Default for Settings {
@@ -80,6 +83,8 @@ impl Default for Settings {
             language: String::new(),
             theme: 0,
             crosshair: Crosshair::default(),
+            sidebar_collapsed: false,
+            window: None,
         }
     }
 }
@@ -106,6 +111,16 @@ impl Settings {
             + 2.0;
         (per_block * self.n_blocks as f64 / 60.0).ceil()
     }
+}
+
+/// Durées prédéfinies d'une session : (nom, blocs, flicks en s, suivi en s).
+pub const PRESETS: [(&str, u32, f64, f64); 3] =
+    [("Rapide", 6, 10.0, 6.0), ("Standard", 10, 15.0, 10.0), ("Approfondie", 16, 20.0, 12.0)];
+
+/// Résumé d'une session jouée, pour suivre la progression.
+pub struct SessionStats {
+    pub throughput: Option<f64>,
+    pub tracking: Option<f64>,
 }
 
 /// Une ligne du journal : session terminée, réglage appliqué dans un jeu, ou restauration.
@@ -254,8 +269,6 @@ pub struct Core {
     pub measure: Option<Measure>,
     calib: Option<(Child, Receiver<String>)>,
     pub calib_result: Option<f64>,
-    pub confirm_reset: bool,
-    pub confirm_apply: bool,
     pub apply_msg: Option<String>,
     pub report_msg: Option<String>,
     pub save_error: Option<String>,
@@ -297,8 +310,6 @@ impl Core {
             measure: None,
             calib: None,
             calib_result: None,
-            confirm_reset: false,
-            confirm_apply: false,
             apply_msg: None,
             report_msg: None,
             save_error: None,
@@ -371,8 +382,24 @@ impl Core {
         let language = self.store.settings.language.clone();
         self.store = Store::default();
         self.store.settings.language = language;
-        self.confirm_reset = false;
         self.auto_fill();
+    }
+
+    /// Sessions jouées, de la plus ancienne à la plus récente.
+    pub fn sessions(&self) -> Vec<SessionStats> {
+        let mut ids: Vec<u64> = self.store.blocks.iter().map(|b| b.session).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let mean = |v: Vec<f64>| (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64);
+        ids.into_iter()
+            .map(|id| {
+                let blocks: Vec<&Block> = self.store.blocks.iter().filter(|b| b.session == id).collect();
+                SessionStats {
+                    throughput: mean(blocks.iter().filter_map(|b| b.tp).collect()),
+                    tracking: mean(blocks.iter().filter_map(|b| b.track).collect()),
+                }
+            })
+            .collect()
     }
 
     /// À appeler après toute modification des réglages ou des mesures par l'interface.
@@ -760,7 +787,6 @@ impl Core {
 
     /// Écrit la sensibilité recommandée dans le fichier de réglages du jeu cible.
     pub fn do_apply(&mut self) {
-        self.confirm_apply = false;
         let Some(cm) = self.rec.as_ref().map(|r| r.cm) else { return };
         let Some(value) = self.target_value(cm) else { return };
         let name = self.store.settings.target_game.clone();

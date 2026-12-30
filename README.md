@@ -23,6 +23,10 @@ Each release ships a `SHA256SUMS.txt` to check your download.
 - **Crosshair editor** with share codes, four themes, history, data export and import.
 - **Languages**: English, 中文, हिन्दी, Español, العربية, Français.
 
+## Shortcuts
+
+`Ctrl+1`…`Ctrl+7` pages · `Ctrl+N` new session · `Ctrl+B` collapse menu · `Ctrl+,` settings · `F5` rescan games
+
 ## Quick start
 
 1. Check the DPI shown on the left and pick your target game.
