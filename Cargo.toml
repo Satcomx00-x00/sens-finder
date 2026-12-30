@@ -1,0 +1,23 @@
+[package]
+name = "sens-finder"
+version = "1.0.0"
+edition = "2021"
+description = "Find the mouse sensitivity you aim best with"
+license = "MIT"
+repository = "https://github.com/Satcomx00-x00/sens-finder"
+
+[dependencies]
+eframe = "0.31"
+gpui-kit = "1.2.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+[build-dependencies]
+winresource = "0.1.34"
