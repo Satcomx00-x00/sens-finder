@@ -12,6 +12,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::component::searchable_list::SearchableListItem;
 use gpui_kit::component::select::{Select, SelectEvent, SelectState};
 use gpui_kit::component::sidebar::{Sidebar, SidebarMenu, SidebarMenuItem};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
@@ -80,6 +81,33 @@ impl Page {
 
 pub(crate) type Choices = Entity<SelectState<Vec<SharedString>>>;
 
+/// Une ligne de la liste des jeux : le nom, et ce qu'on sait de ses réglages.
+#[derive(Clone)]
+pub(crate) struct GameChoice {
+    name: SharedString,
+    detail: SharedString,
+}
+
+impl SearchableListItem for GameChoice {
+    type Value = SharedString;
+
+    fn title(&self) -> SharedString {
+        self.name.clone()
+    }
+
+    fn value(&self) -> &SharedString {
+        &self.name
+    }
+
+    fn render(&self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let mut row = v_flex().w_full().py_0p5().child(self.name.clone());
+        if !self.detail.is_empty() {
+            row = row.child(div().text_xs().text_color(c(MUTED)).child(self.detail.clone()));
+        }
+        row
+    }
+}
+
 pub(crate) struct Sliders {
     pub blocks: Entity<SliderState>,
     pub flick: Entity<SliderState>,
@@ -93,18 +121,40 @@ pub(crate) struct SensView {
     /// Jeu affiché en détail dans la page « Mes jeux ».
     pub game_index: usize,
     pub sliders: Sliders,
-    pub target_select: Choices,
+    pub target_select: Entity<SelectState<Vec<GameChoice>>>,
     pub language_select: Choices,
     focus: FocusHandle,
+    /// Contenu actuel de la liste des jeux, pour la mettre à jour quand une valeur change.
+    choices_shown: String,
     _subs: Vec<Subscription>,
 }
 
-/// Choix du jeu cible : « aucun » puis les jeux détectés.
-fn target_choices(core: &Core) -> (Vec<SharedString>, usize) {
-    let mut items: Vec<SharedString> = vec![tr("aucun").into()];
-    items.extend(core.scan.games.iter().map(|g| SharedString::from(g.name.clone())));
-    let selected = items.iter().position(|n| n.as_ref() == core.store.settings.target_game).unwrap_or(0);
+/// Choix du jeu cible : « aucun » puis les jeux détectés, avec leur état et leur réglage actuel.
+fn target_choices(core: &Core) -> (Vec<GameChoice>, usize) {
+    let mut items = vec![GameChoice { name: tr("aucun").into(), detail: SharedString::default() }];
+    items.extend(core.scan.games.iter().map(|g| {
+        let mut detail =
+            vec![if g.installed { tr("installé").to_string() } else { tr("réglages seuls, jeu absent de ce PC").to_string() }];
+        // la valeur brute du jeu (visée libre), puis son équivalent quand il est connu
+        let raw = g.sections.iter().find(|sec| sec.title == "Visée libre").and_then(|sec| sec.items.first());
+        if let Some(v) = raw.and_then(|(_, v)| v.parse::<f64>().ok()) {
+            let v = format!("{v:.3}");
+            detail.push(format!("{} {}", tr("Sensibilité"), v.trim_end_matches('0').trim_end_matches('.')));
+        }
+        if let Some(cm) = core.game_cm(g) {
+            detail.push(format!("{cm:.1} cm / 360°"));
+        }
+        if let Some(fov) = g.hfov {
+            detail.push(format!("FOV {fov:.0}°"));
+        }
+        GameChoice { name: g.name.clone().into(), detail: detail.join(" · ").into() }
+    }));
+    let selected = items.iter().position(|n| n.name.as_ref() == core.store.settings.target_game).unwrap_or(0);
     (items, selected)
+}
+
+fn signature(items: &[GameChoice], selected: usize) -> String {
+    items.iter().fold(selected.to_string(), |acc, g| acc + &g.name + &g.detail)
 }
 
 impl SensView {
@@ -139,7 +189,7 @@ impl SensView {
 
         let (games, game_at) = target_choices(&core);
         let target_select = cx.new(|cx| SelectState::new(games, Some(IndexPath::default().row(game_at)), window, cx));
-        subs.push(cx.subscribe_in(&target_select, window, |this, _, event: &SelectEvent<Vec<SharedString>>, _, cx| {
+        subs.push(cx.subscribe_in(&target_select, window, |this, _, event: &SelectEvent<Vec<GameChoice>>, _, cx| {
             let SelectEvent::Confirm(Some(name)) = event else { return };
             let known = this.core.scan.games.iter().any(|g| g.name == name.as_ref());
             this.core.set_target(if known { name.as_ref() } else { "" });
@@ -181,6 +231,7 @@ impl SensView {
         })
         .detach();
 
+        let shown = signature(&target_choices(&core).0, game_at);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         // page initiale, pour les captures d'écran et les vérifications
@@ -193,6 +244,7 @@ impl SensView {
             target_select,
             language_select,
             focus,
+            choices_shown: shown,
             _subs: subs,
         }
     }
@@ -200,6 +252,7 @@ impl SensView {
     /// Après un nouveau scan ou un changement de langue : met à jour les listes déroulantes.
     pub(crate) fn refresh_choices(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (games, at) = target_choices(&self.core);
+        self.choices_shown = signature(&games, at);
         self.target_select.update(cx, |s, cx| {
             s.set_items(games, window, cx);
             s.set_selected_index(Some(IndexPath::default().row(at)), window, cx);
@@ -255,18 +308,22 @@ impl SensView {
                 .child(strong("Sens Finder").text_sm())
                 .child(div().flex_1())
                 .child(muted(tr("Jeu cible")).text_xs())
-                .child(div().w(px(220.)).child(Select::new(&self.target_select).small()))
+                .child(div().w(px(230.)).occlude().child(
+                    Select::new(&self.target_select).small().menu_width(px(360.)).menu_max_h(px(600.)).variable_item_height(true),
+                ))
                 .child(
-                    Button::new("title-start")
-                        .icon(IconName::Play)
-                        .label(if running { tr("Session en cours...") } else { tr("Démarrer une session") })
-                        .small()
-                        .primary()
-                        .disabled(running)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.core.start_session();
-                            cx.notify();
-                        })),
+                    div().occlude().child(
+                        Button::new("title-start")
+                            .icon(IconName::Play)
+                            .label(if running { tr("Session en cours...") } else { tr("Démarrer une session") })
+                            .small()
+                            .primary()
+                            .disabled(running)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.core.start_session();
+                                cx.notify();
+                            })),
+                    ),
                 ),
         )
     }
@@ -318,6 +375,10 @@ impl SensView {
 impl Render for SensView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.flush_messages(window, cx);
+        let (games, at) = target_choices(&self.core);
+        if signature(&games, at) != self.choices_shown {
+            cx.defer_in(window, |this, window, cx| this.refresh_choices(window, cx));
+        }
         let content = match self.page {
             Page::Dashboard => self.dashboard_page(cx),
             Page::Test => self.test_page(cx),

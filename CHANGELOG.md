@@ -5,6 +5,7 @@
 - New desktop interface: custom title bar, side navigation, status bar and seven pages.
 - Dashboard with indicators and session-over-session progress.
 - Session presets, game list with detail view, crosshair and settings pages.
+- Target game list showing each game's status, sensitivity and field of view.
 - Keyboard shortcuts, notifications, confirmation dialogs, remembered window position, single instance.
 
 ## 1.0.0
